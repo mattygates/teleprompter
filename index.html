@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teleprompter</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --panel: #17171b;
+    --panel-border: #2a2a30;
+    --accent: #4da3ff;
+    --text: #eaeaea;
+    --muted: #9a9aa2;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  /* ---------- Setup screen ---------- */
+  #setup {
+    height: 100%;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 28px 24px 24px;
+  }
+  .setup-header { grid-column: 1 / -1; }
+  #setup h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+    font-weight: 600;
+  }
+  #setup .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+  .editor-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #script {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 16px;
+    font-size: 16px;
+    line-height: 1.6;
+    outline: none;
+    min-height: 160px;
+  }
+  #script:focus { border-color: var(--accent); }
+
+  /* ---------- Script library ---------- */
+  #libraryPanel {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  #libraryPanel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  #slotList {
+    overflow-y: auto;
+    padding-right: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .slot-row {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .slot-row.active { border-color: var(--accent); }
+  .slot-row.empty { opacity: 0.7; }
+  .slot-row-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .slot-title-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+    padding: 2px 0;
+  }
+  .slot-badge {
+    font-size: 10px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .slot-meta {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slot-actions { display: flex; gap: 6px; }
+  .slot-btn {
+    flex: 1;
+    background: #0e0e11;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    font-size: 11px;
+    padding: 6px 4px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .slot-btn:hover { filter: brightness(1.25); }
+  .slot-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .slot-btn.slot-clear:hover:not(:disabled) { background: #3a1414; border-color: #7a2b2b; }
+
+  .controls-panel {
+    margin-top: 18px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .row:last-child { margin-bottom: 0; }
+  .row label {
+    font-size: 13px;
+    color: var(--muted);
+    min-width: 110px;
+  }
+  .row input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  .row .val {
+    font-size: 13px;
+    min-width: 70px;
+    text-align: right;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mode-toggle {
+    display: inline-flex;
+    background: #0e0e11;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .mode-toggle button {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .mode-toggle button.active {
+    background: var(--accent);
+    color: #061018;
+    font-weight: 600;
+  }
+
+  .minutes-input {
+    width: 70px;
+    background: #0e0e11;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 14px;
+    text-align: center;
+  }
+
+  .toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #0e0e11;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-chip input { accent-color: var(--accent); }
+
+  .estimate {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .estimate b { color: var(--text); }
+
+  .start-row {
+    margin-top: 16px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+  }
+  #startBtn {
+    background: var(--accent);
+    color: #061018;
+    border: none;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 12px 28px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #startBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+  #startBtn:hover:not(:disabled) { filter: brightness(1.08); }
+
+  .secondary-btn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 15px;
+    padding: 12px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .secondary-btn:hover { background: var(--panel); border-color: var(--accent); }
+
+  /* ---------- Instructions overlay ---------- */
+  #instructionsOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(6,6,8,0.98);
+    z-index: 50;
+    overflow-y: auto;
+    padding: 0 24px 60px;
+  }
+  .instructions-topbar {
+    position: sticky;
+    top: 0;
+    background: rgba(6,6,8,0.98);
+    padding: 20px 0 14px;
+    margin-bottom: 4px;
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .instructions-inner {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .instructions-inner h2 {
+    font-size: 24px;
+    margin: 4px 0 6px;
+  }
+  .instructions-inner .lede {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+  .instructions-inner h3 {
+    font-size: 16px;
+    color: var(--text);
+    margin: 30px 0 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--panel-border);
+  }
+  .instructions-inner h3:first-of-type { border-top: none; padding-top: 0; margin-top: 20px; }
+  .instructions-inner p {
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.65;
+    margin: 0 0 10px;
+  }
+  .instructions-inner strong { color: var(--text); }
+  .instructions-inner ul, .instructions-inner ol {
+    margin: 0 0 12px;
+    padding-left: 22px;
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+  .instructions-inner li { margin-bottom: 6px; }
+  .instructions-bottom-bar {
+    max-width: 760px;
+    margin: 32px auto 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--panel-border);
+  }
+
+  /* ---------- Prompter screen ---------- */
+  #prompter {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+    background: #000;
+  }
+  #prompterViewport {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    position: relative;
+  }
+  #prompterContent {
+    position: relative;
+    padding: 90vh 8vw 90vh;
+    font-size: 48px;
+    line-height: 1.5;
+    color: #fff;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    transition: font-size 0.1s linear;
+  }
+  #prompterContent.mirrored { transform: scaleX(-1); }
+
+  .center-line {
+    position: absolute;
+    left: 0; right: 0;
+    top: 50%;
+    height: 1px;
+    background: rgba(255,255,255,0.08);
+    pointer-events: none;
+  }
+
+  #progressWrap {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 5px;
+    background: rgba(255,255,255,0.08);
+  }
+  #progressBar {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+  }
+
+  /* Static, always-visible control bar pinned to the bottom of the screen */
+  #controlBar {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 22px 28px;
+    background: var(--panel);
+    border-top: 1px solid var(--panel-border);
+  }
+  .control-buttons {
+    grid-column: 2;
+    display: flex;
+    gap: 24px;
+  }
+
+  #hud {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+  }
+  #prompter:hover #hud, #prompter.show-hud #hud { opacity: 1; pointer-events: auto; }
+
+  /* Pause / Restart / Exit — 3x the original size, since they now live in
+     the always-visible bottom control bar rather than a hover-only HUD. */
+  .hud-btn {
+    background: rgba(23,23,27,0.9);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 24px 42px;
+    border-radius: 21px;
+    font-size: 39px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .hud-btn:hover { filter: brightness(1.15); }
+  .hud-btn kbd { font-size: 22px; padding: 3px 12px; border-radius: 9px; margin-left: 8px; }
+
+  .hud-speed {
+    background: rgba(23,23,27,0.9);
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .hud-speed input[type="range"] { width: 110px; accent-color: var(--accent); }
+
+  #countdownOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 160px;
+    font-weight: 700;
+    color: #fff;
+    z-index: 10;
+  }
+
+  #timeReadout {
+    grid-column: 1;
+    justify-self: start;
+    font-size: 16px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  kbd {
+    background: #0e0e11;
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  @media (max-width: 760px) {
+    #setup {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto 1fr;
+    }
+    #libraryPanel { max-height: 260px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="setup-header">
+    <h1>Teleprompter</h1>
+    <div class="subtitle">Save up to 10 scripts in your library, open the one you want, set your pace, hit Start.</div>
+  </div>
+
+  <div id="libraryPanel">
+    <h2>Script Library</h2>
+    <div id="slotList"><!-- populated by JS --></div>
+  </div>
+
+  <div class="editor-panel">
+    <textarea id="script" placeholder="Paste or type your script here…"></textarea>
+
+    <div class="controls-panel">
+      <div class="row">
+        <label>Pace mode</label>
+        <div class="mode-toggle">
+          <button id="modeSpeedBtn" class="active">Speed (WPM)</button>
+          <button id="modeTimeBtn">Total time</button>
+        </div>
+        <div class="estimate" id="estimate">0 words</div>
+      </div>
+
+      <div class="row" id="speedRow">
+        <label>Scroll speed</label>
+        <input type="range" id="wpmSlider" min="50" max="300" step="5" value="140">
+        <div class="val" id="wpmVal">140 WPM</div>
+      </div>
+
+      <div class="row" id="timeRow" style="display:none;">
+        <label>Target duration</label>
+        <input type="number" id="minutesInput" class="minutes-input" min="0.1" step="0.1" value="2">
+        <span style="color:var(--muted); font-size:13px;">minutes</span>
+      </div>
+
+      <div class="row">
+        <label>Font size</label>
+        <input type="range" id="fontSlider" min="24" max="96" step="2" value="48">
+        <div class="val" id="fontVal">48px</div>
+      </div>
+
+      <div class="row">
+        <label class="toggle-chip" style="min-width:auto;">
+          <input type="checkbox" id="mirrorToggle"> Mirror flip
+        </label>
+        <label class="toggle-chip" style="min-width:auto;">
+          <input type="checkbox" id="countdownToggle" checked> 3-2-1 countdown
+        </label>
+      </div>
+    </div>
+
+    <div class="start-row">
+      <button id="instructionsBtn" class="secondary-btn" type="button">Instructions</button>
+      <button id="startBtn" disabled>Start Teleprompter</button>
+    </div>
+  </div>
+</div>
+
+<div id="instructionsOverlay">
+  <div class="instructions-topbar">
+    <button id="closeInstructionsBtn" class="secondary-btn" type="button">&larr; Back to Main Screen</button>
+  </div>
+  <div class="instructions-inner">
+    <h2>How this Teleprompter works</h2>
+    <p class="lede">A teleprompter scrolls your script across the screen at a steady, readable pace so you can read it aloud naturally — while looking at your camera or audience — instead of memorizing your lines or glancing down at notes. Here's everything this app can do.</p>
+
+    <h3>The basics, in four steps</h3>
+    <ol>
+      <li><strong>Write or paste your script</strong> into the big text box on the right. Anything you type there is what will scroll on screen.</li>
+      <li><strong>Choose your pace</strong> — either pick a scroll speed directly, or tell it how many minutes you want the whole thing to take (it'll do the math for you). See "Pace modes" below.</li>
+      <li><strong>Adjust font size, mirror flip, and the countdown</strong> if you want to — all optional, explained below.</li>
+      <li><strong>Click "Start Teleprompter."</strong> Your script fills the screen and begins scrolling once the countdown finishes (or immediately, if you turned the countdown off).</li>
+    </ol>
+
+    <h3>Script Library — saving up to 10 scripts</h3>
+    <p>On the left side of the main screen is your Script Library: 10 slots where you can store scripts you use often, so you don't have to re-paste them every time.</p>
+    <ul>
+      <li><strong>Rename a slot</strong> by clicking its title text and typing a new name (e.g. "Wedding toast" or "Monday standup").</li>
+      <li><strong>Save current</strong> takes whatever is in the text box right now and stores it in that slot, overwriting whatever was there before.</li>
+      <li><strong>Open</strong> loads that slot's saved script into the text box so you can read it, tweak it, or start the teleprompter with it.</li>
+      <li><strong>Clear</strong> empties that slot completely, so it's ready for a brand new script. This does not affect any other slot.</li>
+    </ul>
+    <p>Your scripts are saved right in this browser (not sent anywhere online), so they'll still be here the next time you open this file — even after closing the app or restarting your computer.</p>
+
+    <h3>Pace modes: Speed vs. Total time</h3>
+    <p>Right above the text box you can switch between two ways of controlling how fast the script scrolls:</p>
+    <ul>
+      <li><strong>Speed (WPM)</strong> — drag the slider to set a words-per-minute reading pace directly. Most people speak comfortably somewhere between 130 and 160 words per minute; slower is easier to keep up with, faster fits more content into less time.</li>
+      <li><strong>Total time</strong> — instead of picking a speed, just type how many minutes you want the whole script to take. The app counts the words in your script and works out the exact scroll speed needed to finish in that time.</li>
+    </ul>
+    <p>Underneath the toggle you'll always see a live word count and an estimate of how long the script will take (or the speed it implies), so you know what to expect before you hit Start.</p>
+
+    <h3>Font size, mirror flip, and the countdown</h3>
+    <ul>
+      <li><strong>Font size</strong> controls how large the scrolling text appears — bigger text is easier to read from further away.</li>
+      <li><strong>Mirror flip</strong> horizontally flips the text. This is only needed if you're using a physical teleprompter rig with a beam-splitter glass, where the text needs to be mirrored to read correctly through the reflection. If you're just reading from a screen or laptop normally, leave this off.</li>
+      <li><strong>3-2-1 countdown</strong> shows a brief on-screen countdown before scrolling begins, so you have a moment to get ready. Turn it off if you'd rather have scrolling start the instant you click Start.</li>
+    </ul>
+
+    <h3>While the teleprompter is running</h3>
+    <p>Three large buttons stay fixed at the bottom of the screen the whole time you're reading:</p>
+    <ul>
+      <li><strong>Pause / Resume</strong> — stops and restarts the scrolling. You can also just press the <kbd>Space</kbd> bar at any time, without needing to click anything.</li>
+      <li><strong>Restart</strong> — jumps back to the very beginning of the script and starts over (running the countdown again, if it's turned on).</li>
+      <li><strong>Exit</strong> — takes you back to the main screen with your script library, exactly as you left it. You can also just press <kbd>Esc</kbd>.</li>
+    </ul>
+    <p>A thin progress bar just above those buttons shows how far through the script you are, and the time readout in the bottom-left shows elapsed time versus the estimated total.</p>
+    <p>If you hover near the top of the screen while scrolling, a small speed control appears — you can drag it to speed up or slow down on the fly, without pausing or losing your place.</p>
+
+    <h3>Editing your script mid-read</h3>
+    <p>Pressed <kbd>Esc</kbd> or clicked Exit to fix a typo? No problem — exiting always brings you back to the exact same main screen, script library and all, so you can make your edit and click Start again right where you left off.</p>
+
+    <div class="instructions-bottom-bar">
+      <button id="closeInstructionsBtn2" class="secondary-btn" type="button">&larr; Back to Main Screen</button>
+    </div>
+  </div>
+</div>
+
+<div id="prompter">
+  <div id="prompterViewport">
+    <div id="prompterContent"></div>
+    <div class="center-line"></div>
+
+    <div id="hud">
+      <div class="hud-speed">
+        Speed
+        <input type="range" id="liveWpmSlider" min="50" max="300" step="5" value="140">
+        <span id="liveWpmVal">140</span> WPM
+      </div>
+    </div>
+
+    <div id="countdownOverlay">3</div>
+  </div>
+
+  <div id="progressWrap"><div id="progressBar"></div></div>
+
+  <div id="controlBar">
+    <div id="timeReadout">0:00 / 0:00</div>
+    <div class="control-buttons">
+      <button class="hud-btn" id="pauseBtn" data-state="pause"><span class="btn-label">Pause</span> <kbd>Space</kbd></button>
+      <button class="hud-btn" id="restartBtn">Restart</button>
+      <button class="hud-btn" id="exitBtn">Exit <kbd>Esc</kbd></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const setupEl = document.getElementById('setup');
+  const prompterEl = document.getElementById('prompter');
+  const scriptEl = document.getElementById('script');
+  const estimateEl = document.getElementById('estimate');
+
+  const modeSpeedBtn = document.getElementById('modeSpeedBtn');
+  const modeTimeBtn = document.getElementById('modeTimeBtn');
+  const speedRow = document.getElementById('speedRow');
+  const timeRow = document.getElementById('timeRow');
+
+  const wpmSlider = document.getElementById('wpmSlider');
+  const wpmVal = document.getElementById('wpmVal');
+  const minutesInput = document.getElementById('minutesInput');
+  const fontSlider = document.getElementById('fontSlider');
+  const fontVal = document.getElementById('fontVal');
+  const mirrorToggle = document.getElementById('mirrorToggle');
+  const countdownToggle = document.getElementById('countdownToggle');
+  const startBtn = document.getElementById('startBtn');
+  const instructionsBtn = document.getElementById('instructionsBtn');
+  const instructionsOverlay = document.getElementById('instructionsOverlay');
+  const closeInstructionsBtn = document.getElementById('closeInstructionsBtn');
+  const closeInstructionsBtn2 = document.getElementById('closeInstructionsBtn2');
+
+  const prompterContent = document.getElementById('prompterContent');
+  const prompterViewport = document.getElementById('prompterViewport');
+  const progressBar = document.getElementById('progressBar');
+  const countdownOverlay = document.getElementById('countdownOverlay');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const exitBtn = document.getElementById('exitBtn');
+  const liveWpmSlider = document.getElementById('liveWpmSlider');
+  const liveWpmVal = document.getElementById('liveWpmVal');
+  const timeReadout = document.getElementById('timeReadout');
+  const pauseBtnLabel = pauseBtn.querySelector('.btn-label');
+
+  // Keeps the "Space" kbd hint intact inside the Pause/Resume/Restart
+  // button — only the label text swaps, never the whole button contents.
+  function setPauseBtnState(state) {
+    pauseBtn.dataset.state = state;
+    pauseBtnLabel.textContent = state === 'pause' ? 'Pause'
+      : state === 'resume' ? 'Resume'
+      : 'Restart';
+  }
+
+  let mode = 'speed'; // 'speed' | 'time'
+  let wordCount = 0;
+
+  function countWords(text) {
+    const t = text.trim();
+    if (!t) return 0;
+    return t.split(/\s+/).length;
+  }
+
+  function updateEstimate() {
+    wordCount = countWords(scriptEl.value);
+    let secs;
+    if (mode === 'speed') {
+      const wpm = parseFloat(wpmSlider.value);
+      secs = wordCount / wpm * 60;
+    } else {
+      const mins = parseFloat(minutesInput.value) || 0;
+      secs = mins * 60;
+      const impliedWpm = mins > 0 ? Math.round(wordCount / mins) : 0;
+      estimateEl.innerHTML = `<b>${wordCount}</b> words &nbsp;·&nbsp; implied <b>${impliedWpm}</b> WPM`;
+    }
+    if (mode === 'speed') {
+      const m = Math.floor(secs / 60), s = Math.round(secs % 60);
+      estimateEl.innerHTML = `<b>${wordCount}</b> words &nbsp;·&nbsp; est. <b>${m}:${String(s).padStart(2,'0')}</b>`;
+    }
+    startBtn.disabled = wordCount === 0;
+  }
+
+  scriptEl.addEventListener('input', updateEstimate);
+
+  modeSpeedBtn.addEventListener('click', () => {
+    mode = 'speed';
+    modeSpeedBtn.classList.add('active');
+    modeTimeBtn.classList.remove('active');
+    speedRow.style.display = '';
+    timeRow.style.display = 'none';
+    updateEstimate();
+  });
+  modeTimeBtn.addEventListener('click', () => {
+    mode = 'time';
+    modeTimeBtn.classList.add('active');
+    modeSpeedBtn.classList.remove('active');
+    speedRow.style.display = 'none';
+    timeRow.style.display = '';
+    updateEstimate();
+  });
+
+  wpmSlider.addEventListener('input', () => {
+    wpmVal.textContent = wpmSlider.value + ' WPM';
+    updateEstimate();
+  });
+  minutesInput.addEventListener('input', updateEstimate);
+
+  fontSlider.addEventListener('input', () => {
+    fontVal.textContent = fontSlider.value + 'px';
+    prompterContent.style.fontSize = fontSlider.value + 'px';
+  });
+
+  updateEstimate();
+
+  // ---------- Script Library (10 saved-script slots, persisted locally) ----------
+  const SLOT_COUNT = 10;
+  const STORAGE_KEY = 'teleprompter_slots_v1';
+  const slotListEl = document.getElementById('slotList');
+  let activeSlotIndex = null; // which slot (if any) is currently loaded into the editor
+
+  function defaultSlot(i) {
+    return { title: 'Script ' + (i + 1), content: '' };
+  }
+
+  function loadSlots() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      const result = [];
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        const s = parsed[i];
+        if (s && typeof s.content === 'string') {
+          result.push({
+            title: (typeof s.title === 'string' && s.title.trim()) ? s.title : defaultSlot(i).title,
+            content: s.content,
+          });
+        } else {
+          result.push(defaultSlot(i));
+        }
+      }
+      return result;
+    } catch (e) {
+      return Array.from({ length: SLOT_COUNT }, (_, i) => defaultSlot(i));
+    }
+  }
+
+  let slots = loadSlots();
+
+  function persistSlots() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+    } catch (e) {
+      // localStorage unavailable (private browsing, quota, etc.) — the
+      // library just won't persist across reloads; everything still works
+      // for the current session.
+    }
+  }
+
+  function renderSlots() {
+    slotListEl.innerHTML = '';
+    slots.forEach((slot, i) => {
+      const isEmpty = !slot.content.trim();
+
+      const row = document.createElement('div');
+      row.className = 'slot-row' + (isEmpty ? ' empty' : '') + (activeSlotIndex === i ? ' active' : '');
+
+      const top = document.createElement('div');
+      top.className = 'slot-row-top';
+
+      const titleInput = document.createElement('input');
+      titleInput.className = 'slot-title-input';
+      titleInput.value = slot.title;
+      titleInput.setAttribute('aria-label', 'Name for slot ' + (i + 1));
+      titleInput.addEventListener('input', () => {
+        slots[i].title = titleInput.value;
+        persistSlots();
+      });
+
+      const badge = document.createElement('span');
+      badge.className = 'slot-badge';
+      badge.textContent = isEmpty ? 'Empty' : (countWords(slot.content) + ' words');
+
+      top.appendChild(titleInput);
+      top.appendChild(badge);
+
+      const meta = document.createElement('div');
+      meta.className = 'slot-meta';
+      meta.textContent = isEmpty ? 'No script saved yet' : slot.content.trim().slice(0, 90);
+
+      const actions = document.createElement('div');
+      actions.className = 'slot-actions';
+
+      const openBtn = document.createElement('button');
+      openBtn.className = 'slot-btn slot-open';
+      openBtn.textContent = 'Open';
+      openBtn.disabled = isEmpty;
+      openBtn.addEventListener('click', () => {
+        scriptEl.value = slot.content;
+        activeSlotIndex = i;
+        updateEstimate();
+        renderSlots();
+        scriptEl.focus();
+      });
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'slot-btn slot-save';
+      saveBtn.textContent = 'Save current';
+      saveBtn.title = "Save what's currently in the editor into this slot";
+      saveBtn.addEventListener('click', () => {
+        slots[i].content = scriptEl.value;
+        activeSlotIndex = i;
+        persistSlots();
+        renderSlots();
+      });
+
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'slot-btn slot-clear';
+      clearBtn.textContent = 'Clear';
+      clearBtn.disabled = isEmpty;
+      clearBtn.addEventListener('click', () => {
+        slots[i] = defaultSlot(i);
+        if (activeSlotIndex === i) {
+          scriptEl.value = '';
+          activeSlotIndex = null;
+          updateEstimate();
+        }
+        persistSlots();
+        renderSlots();
+      });
+
+      actions.appendChild(openBtn);
+      actions.appendChild(saveBtn);
+      actions.appendChild(clearBtn);
+
+      row.appendChild(top);
+      row.appendChild(meta);
+      row.appendChild(actions);
+      slotListEl.appendChild(row);
+    });
+  }
+
+  renderSlots();
+
+  // ---------- Prompter run state ----------
+  // The animation is anchored to absolute wall-clock time rather than
+  // accumulated per-frame deltas. That means a dropped or delayed frame
+  // (e.g. a browser freezing JS while a range-slider thumb is being
+  // dragged) can never desync or permanently halt the loop: the position
+  // is always recomputed fresh from "how much real time has passed since
+  // the pace last changed," not from a running total that could get
+  // stuck. Whenever the speed changes (or we pause/resume), we just
+  // re-anchor from the current visual position so there's no jump.
+  let running = false;
+  let rafId = null;
+  let currentWpm = 140;
+  let anchorScrollTop = 0;  // scrollTop at the moment of the last re-anchor
+  let anchorTs = 0;         // performance.now() at that same moment
+
+  function fmtTime(s) {
+    s = Math.max(0, Math.round(s));
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${m}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function maxScroll() {
+    return Math.max(0, prompterContent.scrollHeight - prompterViewport.clientHeight);
+  }
+
+  function pixelsPerSecond() {
+    // Always derive from current wpm setting + word count so the live speed
+    // slider works uniformly whether we started in speed or time mode.
+    const totalSecsAtWpm = wordCount / currentWpm * 60;
+    if (totalSecsAtWpm <= 0) return 0;
+    return maxScroll() / totalSecsAtWpm;
+  }
+
+  // Re-anchor the animation at the given scroll position, "now". Call this
+  // any time currentWpm changes or the loop starts/resumes, so the next
+  // frame continues smoothly from wherever we actually are.
+  function reanchor(scrollTop) {
+    anchorScrollTop = scrollTop;
+    anchorTs = performance.now();
+  }
+
+  // What scrollTop *should* be right now, purely as a function of elapsed
+  // real time since the last anchor point — no dependence on how many
+  // frames actually fired in between.
+  function computedScrollTop() {
+    const ms = maxScroll();
+    const pps = pixelsPerSecond();
+    const dtSec = (performance.now() - anchorTs) / 1000;
+    return Math.min(ms, Math.max(0, anchorScrollTop + pps * dtSec));
+  }
+
+  function tick() {
+    if (!running) return;
+    const ms = maxScroll();
+    const pps = pixelsPerSecond();
+    const top = computedScrollTop();
+    prompterViewport.scrollTop = top;
+
+    const totalEstSecs = wordCount / currentWpm * 60;
+    const elapsedEstSecs = pps > 0 ? top / pps : 0;
+    progressBar.style.width = ms > 0 ? (top / ms * 100) + '%' : '100%';
+    timeReadout.textContent = `${fmtTime(elapsedEstSecs)} / ${fmtTime(totalEstSecs)}`;
+
+    if (top >= ms) {
+      running = false;
+      setPauseBtnState('restart');
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // If the user changes speed mid-scroll, re-anchor from the current
+  // computed position under the OLD speed before applying the new one, so
+  // there's zero jump and nothing can "reach the end" prematurely.
+  function changeSpeed(newWpm) {
+    if (running) {
+      reanchor(computedScrollTop());
+    }
+    currentWpm = newWpm;
+  }
+
+  function startScrollLoop() {
+    running = true;
+    reanchor(0);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function pause() {
+    if (running) {
+      // Freeze at whatever position we've actually reached.
+      prompterViewport.scrollTop = computedScrollTop();
+    }
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+  }
+
+  function resume() {
+    if (running) return;
+    running = true;
+    reanchor(prompterViewport.scrollTop);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function resetScrollPosition() {
+    prompterViewport.scrollTop = 0;
+    progressBar.style.width = '0%';
+    reanchor(0);
+  }
+
+  // Safety net: if the tab is hidden (backgrounded) while scrolling, pause
+  // instead of letting a huge, invisible time gap pile up and re-anchor on
+  // return, so nothing looks like it "jumped" or died when you tab back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running) {
+      pause();
+      setPauseBtnState('resume');
+    }
+  });
+
+  function runCountdownThenStart() {
+    if (!countdownToggle.checked) {
+      startScrollLoop();
+      return;
+    }
+    let n = 3;
+    countdownOverlay.style.display = 'flex';
+    countdownOverlay.textContent = n;
+    const iv = setInterval(() => {
+      n -= 1;
+      if (n === 0) {
+        countdownOverlay.textContent = 'Go';
+      } else if (n < 0) {
+        clearInterval(iv);
+        countdownOverlay.style.display = 'none';
+        startScrollLoop();
+      } else {
+        countdownOverlay.textContent = n;
+      }
+    }, 700);
+  }
+
+  startBtn.addEventListener('click', () => {
+    updateEstimate();
+    if (wordCount === 0) return;
+
+    prompterContent.textContent = scriptEl.value;
+    prompterContent.style.fontSize = fontSlider.value + 'px';
+    prompterContent.classList.toggle('mirrored', mirrorToggle.checked);
+
+    currentWpm = mode === 'speed'
+      ? parseFloat(wpmSlider.value)
+      : Math.max(1, Math.round(wordCount / (parseFloat(minutesInput.value) || 1)));
+
+    liveWpmSlider.value = Math.min(300, Math.max(50, currentWpm));
+    liveWpmVal.textContent = Math.round(currentWpm);
+
+    setupEl.style.display = 'none';
+    prompterEl.style.display = 'flex';
+    resetScrollPosition();
+    setPauseBtnState('pause');
+
+    // let layout settle before measuring/starting
+    requestAnimationFrame(() => {
+      requestAnimationFrame(runCountdownThenStart);
+    });
+  });
+
+  liveWpmSlider.addEventListener('input', () => {
+    changeSpeed(parseFloat(liveWpmSlider.value));
+    liveWpmVal.textContent = Math.round(currentWpm);
+  });
+
+  pauseBtn.addEventListener('click', () => {
+    if (pauseBtn.dataset.state === 'restart') {
+      resetScrollPosition();
+      setPauseBtnState('pause');
+      runCountdownThenStart();
+      return;
+    }
+    if (running) {
+      pause();
+      setPauseBtnState('resume');
+    } else {
+      resume();
+      setPauseBtnState('pause');
+    }
+  });
+
+  restartBtn.addEventListener('click', () => {
+    pause();
+    resetScrollPosition();
+    setPauseBtnState('pause');
+    runCountdownThenStart();
+  });
+
+  exitBtn.addEventListener('click', exitToSetup);
+
+  function exitToSetup() {
+    pause();
+    countdownOverlay.style.display = 'none';
+    prompterEl.style.display = 'none';
+    // Clear the inline override rather than hardcoding a display value —
+    // #setup's real layout (a CSS grid: library sidebar + editor) is
+    // defined in the stylesheet. Setting an inline 'flex' here was leftover
+    // from before the library sidebar existed, and it clobbered the grid
+    // every time you exited back from the teleprompter, which is why the
+    // sidebar and editor widths went haywire on Escape.
+    setupEl.style.display = '';
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (prompterEl.style.display !== 'flex') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      pauseBtn.click();
+    } else if (e.code === 'Escape') {
+      exitToSetup();
+    } else if (e.code === 'ArrowUp') {
+      liveWpmSlider.value = Math.min(300, parseFloat(liveWpmSlider.value) + 10);
+      liveWpmSlider.dispatchEvent(new Event('input'));
+    } else if (e.code === 'ArrowDown') {
+      liveWpmSlider.value = Math.max(50, parseFloat(liveWpmSlider.value) - 10);
+      liveWpmSlider.dispatchEvent(new Event('input'));
+    }
+  });
+
+  // ---------- Instructions overlay ----------
+  // A simple show/hide overlay on top of the setup screen — it never
+  // touches #setup's own display value, so closing it always drops you
+  // back into the exact same main screen (script library, editor, and all)
+  // with no layout side effects.
+  function openInstructions() {
+    instructionsOverlay.style.display = 'block';
+    instructionsOverlay.scrollTop = 0;
+  }
+  function closeInstructions() {
+    instructionsOverlay.style.display = 'none';
+  }
+  instructionsBtn.addEventListener('click', openInstructions);
+  closeInstructionsBtn.addEventListener('click', closeInstructions);
+  closeInstructionsBtn2.addEventListener('click', closeInstructions);
+
+  document.addEventListener('keydown', (e) => {
+    if (instructionsOverlay.style.display === 'block' && e.code === 'Escape') {
+      closeInstructions();
+    }
+  });
+
+  // Show HUD briefly on mouse move, fade after idle
+  let hudTimer = null;
+  prompterEl.addEventListener('mousemove', () => {
+    prompterEl.classList.add('show-hud');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => prompterEl.classList.remove('show-hud'), 2500);
+  });
+})();
+</script>
+</body>
+</html>
