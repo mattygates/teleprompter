@@ -82,6 +82,8 @@
     font-weight: 600;
   }
   #slotList {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     padding-right: 4px;
     display: flex;
@@ -687,7 +689,10 @@
     startBtn.disabled = wordCount === 0;
   }
 
-  scriptEl.addEventListener('input', updateEstimate);
+  scriptEl.addEventListener('input', () => {
+    updateEstimate();
+    saveDraft();
+  });
 
   modeSpeedBtn.addEventListener('click', () => {
     mode = 'speed';
@@ -696,6 +701,7 @@
     speedRow.style.display = '';
     timeRow.style.display = 'none';
     updateEstimate();
+    saveDraft();
   });
   modeTimeBtn.addEventListener('click', () => {
     mode = 'time';
@@ -704,18 +710,27 @@
     speedRow.style.display = 'none';
     timeRow.style.display = '';
     updateEstimate();
+    saveDraft();
   });
 
   wpmSlider.addEventListener('input', () => {
     wpmVal.textContent = wpmSlider.value + ' WPM';
     updateEstimate();
+    saveDraft();
   });
-  minutesInput.addEventListener('input', updateEstimate);
+  minutesInput.addEventListener('input', () => {
+    updateEstimate();
+    saveDraft();
+  });
 
   fontSlider.addEventListener('input', () => {
     fontVal.textContent = fontSlider.value + 'px';
     prompterContent.style.fontSize = fontSlider.value + 'px';
+    saveDraft();
   });
+
+  mirrorToggle.addEventListener('change', saveDraft);
+  countdownToggle.addEventListener('change', saveDraft);
 
   updateEstimate();
 
@@ -763,6 +778,38 @@
     }
   }
 
+  // ---------- Draft autosave ----------
+  // Whatever's currently in the editor (even if never explicitly saved into
+  // a library slot) is continuously persisted here, along with the pace/
+  // display settings, so nothing is lost on refresh or relaunch.
+  const DRAFT_KEY = 'teleprompter_draft_v1';
+
+  function loadDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveDraft() {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        content: scriptEl.value,
+        activeSlotIndex,
+        mode,
+        wpm: wpmSlider.value,
+        minutes: minutesInput.value,
+        fontSize: fontSlider.value,
+        mirror: mirrorToggle.checked,
+        countdown: countdownToggle.checked,
+      }));
+    } catch (e) {
+      // localStorage unavailable — draft just won't persist across reloads.
+    }
+  }
+
   function renderSlots() {
     slotListEl.innerHTML = '';
     slots.forEach((slot, i) => {
@@ -805,6 +852,7 @@
         scriptEl.value = slot.content;
         activeSlotIndex = i;
         updateEstimate();
+        saveDraft();
         renderSlots();
         scriptEl.focus();
       });
@@ -817,6 +865,7 @@
         slots[i].content = scriptEl.value;
         activeSlotIndex = i;
         persistSlots();
+        saveDraft();
         renderSlots();
       });
 
@@ -832,6 +881,7 @@
           updateEstimate();
         }
         persistSlots();
+        saveDraft();
         renderSlots();
       });
 
@@ -844,6 +894,36 @@
       row.appendChild(actions);
       slotListEl.appendChild(row);
     });
+  }
+
+  // Restore whatever was in the editor (and the settings that went with it)
+  // before the page was last closed, so a script you never explicitly saved
+  // into a slot doesn't just vanish on reload.
+  const draft = loadDraft();
+  if (draft) {
+    if (typeof draft.content === 'string') scriptEl.value = draft.content;
+    if (typeof draft.activeSlotIndex === 'number' && slots[draft.activeSlotIndex]) {
+      activeSlotIndex = draft.activeSlotIndex;
+    }
+    if (draft.mode === 'time') {
+      mode = 'time';
+      modeTimeBtn.classList.add('active');
+      modeSpeedBtn.classList.remove('active');
+      speedRow.style.display = 'none';
+      timeRow.style.display = '';
+    }
+    if (draft.wpm) {
+      wpmSlider.value = draft.wpm;
+      wpmVal.textContent = draft.wpm + ' WPM';
+    }
+    if (draft.minutes) minutesInput.value = draft.minutes;
+    if (draft.fontSize) {
+      fontSlider.value = draft.fontSize;
+      fontVal.textContent = draft.fontSize + 'px';
+    }
+    if (typeof draft.mirror === 'boolean') mirrorToggle.checked = draft.mirror;
+    if (typeof draft.countdown === 'boolean') countdownToggle.checked = draft.countdown;
+    updateEstimate();
   }
 
   renderSlots();
