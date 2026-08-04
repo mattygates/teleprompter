@@ -553,7 +553,7 @@
     <ul>
       <li><strong>Rename a slot</strong> by clicking its title text and typing a new name (e.g. "Wedding toast" or "Monday standup").</li>
       <li><strong>Save current</strong> takes whatever is in the text box right now and stores it in that slot, overwriting whatever was there before.</li>
-      <li><strong>Open</strong> loads that slot's saved script into the text box so you can read it, tweak it, or start the teleprompter with it.</li>
+      <li><strong>Open</strong> loads that slot's saved script into the text box so you can read it, tweak it, or start the teleprompter with it. On an empty slot, Open just clears the text box and marks that slot as your target — paste your script in, then click Save current to store it there.</li>
       <li><strong>Clear</strong> empties that slot completely, so it's ready for a brand new script. This does not affect any other slot.</li>
     </ul>
     <p>Your scripts are saved right in this browser (not sent anywhere online), so they'll still be here the next time you open this file — even after closing the app or restarting your computer.</p>
@@ -852,7 +852,9 @@
       const openBtn = document.createElement('button');
       openBtn.className = 'slot-btn slot-open';
       openBtn.textContent = 'Open';
-      openBtn.disabled = isEmpty;
+      openBtn.title = isEmpty
+        ? 'This slot is empty — opening it clears the editor so you can paste something new here'
+        : "Load this slot's script into the editor";
       openBtn.addEventListener('click', () => {
         scriptEl.value = slot.content;
         activeSlotIndex = i;
